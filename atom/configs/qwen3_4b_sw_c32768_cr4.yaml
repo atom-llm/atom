@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 Imperial College London. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Qwen3-4B-Thinking-2507 32k one-shot retrofit at a controlled compression target: the
+# student that configs/qwen3_4b_sw_c163840_law.yaml continues for the extend stage. The one-shot
+# recipe (one keep / evict decision per key as it leaves the local window, the trained
+# dms_proj_alpha gate) trained by the memory-reads HINGE (memory_reads_hinge) instead of the
+# linear reads loss: per row, max(0, reads - 1 / target_cr) at unit weight, its value the
+# evaluation rule's reads (the gate without noise). Same target schedule (1x to 4x by step 476,
+# then held), learning-rate warmup and decay, data, seed, checkpoints and trainer as its twin
+# configs/qwen3_4b_mw_c32768_cr4_gate.yaml; only multi_window_* and the run names differ.
+data:
+  blend: OpenR1Math220k:1.0
+  max_length: 32768
+  process_vocab_using_chunk: 4096
+  tokenizer_kwargs:
+    enable_thinking: true
+  train_samples: 4000
+dms:
+  alpha_scale: 100.0
+  compression_hinge_enabled: false
+  disable_eviction: false
+  final_cr: 4.0
+  final_step: 476
+  initial_alpha_offset: 5.0
+  initial_cr: 1.0
+  memory_reads_loss_weight: 1.0
+  memory_reads_hinge: true
+  multi_window_enabled: false
+  tau: 0.1
+  window_size: 512
+hf_trainer:
+  adam_beta1: 0.9
+  adam_beta2: 0.95
+  bf16: true
+  fsdp: full_shard offload
+  fsdp_config:
+    activation_checkpointing: true
+    sync_module_states: true
+    transformer_layer_cls_to_wrap:
+    - Qwen3DecoderLayerAtom
+    use_orig_params: true
+    version: 1
+  gradient_accumulation_steps: 4
+  gradient_checkpointing: false
+  learning_rate: 3.0e-05
+  logging_steps: 1
+  logging_strategy: steps
+  lr_scheduler_type: warmup_stable_decay
+  lr_scheduler_kwargs:
+    num_decay_steps: 68
+    min_lr_ratio: 0.1
+  max_grad_norm: 1.0
+  max_steps: 544
+  output_dir: retrofit/outputs/sw-4b-cr4-c32768
+  per_device_train_batch_size: 1
+  run_name: sw-4b-cr4-c32768-w512-s42
+  save_steps: 50
+  save_strategy: steps
+  save_total_limit: 2
+  seed: 42
+  tf32: false
+  warmup_steps: 100
+  weight_decay: 0.0
+  report_to: []
+  resume_from_checkpoint: auto
+model:
+  dtype: float32
+  forward_fn_kwargs:
+    train_attn_kwargs:
+      kernel_options:
+        BLOCK_M1: 16
+        BLOCK_M2: 16
+        BLOCK_N1: 16
+        BLOCK_N2: 16
+  name: Qwen/Qwen3-4B-Thinking-2507

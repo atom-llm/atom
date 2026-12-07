@@ -1,0 +1,128 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 Imperial College London. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# The data of the retrofit of Qwen3-4B-Thinking-2507 continued at 160K (configs/qwen3_4b_{mw,sw}_c163840_law*.yaml):
+# the base model's own answer, one per prompt, to the last 4,096 prompts of the GoLongRL pool
+# (rl.first_prompt on; 512 steps of 8 rows), sampled as the extend stage samples
+# (configs/qwen3_4b_rl_dense_160k.yaml: SGLang, temperature 1, no nucleus, at most 16,384 tokens)
+# and written as rows to rl.rows by STAGE=rows of scripts/rl_loop.sh staged
+# (scripts/rl_rollout.py rows). Nothing trains from this file: its chunked_training, data and
+# hf_trainer blocks are the dense extend config's, which the sampler's checks read.
+model:
+  name: Qwen/Qwen3-4B-Thinking-2507
+  dtype: float32
+  tokenizer_name: Qwen/Qwen3-4B-Thinking-2507
+dms:
+  alpha_scale: 100.0
+  initial_alpha_offset: 5.0
+  window_size: 512
+  disable_eviction: false
+  tau: 0.1
+  initial_cr: 1.0
+  final_cr: 1.0
+  final_step: 15
+  compression_hinge_enabled: false
+  memory_reads_loss_weight: 0.1
+  multi_window_enabled: true
+  multi_window_rank: 16
+  multi_window_score_scale: 10.0
+  multi_window_initial_alpha_bias: 5.0
+  multi_window_scorer: qk
+  compile_limit: 1024
+chunked_training:
+  enabled: true
+  arm: dense
+  chunk_size: 4096
+  epsilon: 0.0
+  bucket_size: 8192
+  force_dense: true
+  attention_impl: plain
+  clip_per_group: true
+  loss_on_assistant_only: true
+  lora_enabled: false
+  train_embeddings: true
+  scorer_learning_rate: 2.0e-6
+  trim_padding: true
+  group_by_length: true
+  policy_gradient_clip: [0.2, 0.28]
+  policy_gradient_dual_clip: 3.0
+  policy_gradient_rollout_is: [0.5, 5.0, 1.0e-4]
+  policy_gradient_temperature: 1.0
+  exact_carry_gradient: false
+  shared_prompt_groups: 16
+  tree_token_budget: 262144
+data:
+  blend: "RolloutRows:1.0"
+  rollout_rows: null
+  rollout_targets: null
+  train_samples: 2048
+  max_length: 180224
+  one_per_window: true
+  length_neutral_ce: true
+  row_length_ce: true
+  assistant_only_distill: true
+  process_vocab_using_chunk: 4096
+  tokenizer_kwargs:
+    enable_thinking: true
+hf_trainer:
+  output_dir: chunked-extend/outputs/retrofit-rows-4b-160k
+  run_name: retrofit-rows-4b-160k
+  resume_from_checkpoint: auto
+  max_steps: 1
+  per_device_train_batch_size: 16
+  gradient_accumulation_steps: 32
+  learning_rate: 2.0e-6
+  weight_decay: 0.1
+  warmup_steps: 5
+  lr_scheduler_type: constant_with_warmup
+  save_strategy: steps
+  save_steps: 1
+  save_total_limit: 2
+  logging_strategy: steps
+  logging_steps: 1
+  gradient_checkpointing: false
+  tf32: false
+  bf16: true
+  adam_beta1: 0.9
+  adam_beta2: 0.999
+  adam_epsilon: 1.0e-8
+  max_grad_norm: 1.0
+  seed: 42
+  data_seed: 42
+  report_to: []
+  remove_unused_columns: false
+  fsdp: full_shard
+  fsdp_config:
+    version: 1
+    use_orig_params: true
+    sync_module_states: true
+    activation_checkpointing: true
+    transformer_layer_cls_to_wrap:
+      - Qwen3DecoderLayerAtom
+rl:
+  iterations: 1
+  groups: 128
+  samples_per_prompt: 1
+  prompts_per_round: 128
+  max_rounds: 32
+  first_prompt: 17476
+  rows: /workspace/chunked-extend/retrofit-rows/golongrl-4b-160k.jsonl
+  min_groups: 128
+  informative_only: true
+  max_tokens: 16384
+  max_model_len: 180224
+  max_input_tokens: 163840
+  top_p: 1.0
+  global_batch: 128
+  rope_factor: null
+  base_model: Qwen/Qwen3-4B-Thinking-2507
+  pool: /workspace/chunked-extend/rl/pool-golongrl/pool.jsonl
+  pool_subset: 22965
+  reward: golongrl
+  advantage: grpo
+  sampler: sglang
+  sglang_prompts_in_flight: 8
+  sglang_mem_fraction: 0.85
+  sampler_prefill_chunk: 8192
+  chat_template_kwargs: {}
+  diagnostic_every: 0
+  seed: 42

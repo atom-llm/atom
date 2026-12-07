@@ -1,0 +1,154 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 Imperial College London. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Extend stage of Qwen3-4B-Thinking-2507 at 160K input + 16K output, one-shot arm: the GoLongRL recipe
+# (github.com/xiaoxuanNLP/GoLongRL, Train/verl/examples/GoLongRL/qwen3-4B-grpo.sh) on the one-shot
+# retrofit student continued at the stage's lengths (configs/qwen3_4b_sw_c163840_law.yaml), through the memory arm's path:
+# dms.multi_window_gate_only makes the keep logit minus the gate's close logit, decided once at a
+# key's first crossing, so the multi-window path computes one-shot eviction exactly. The data is all of Kwai-Klear/GoLongRL in a seeded
+# order (scripts/rl_data.py golongrl), prompts above 160K tokens dropped, walked in that order (their
+# 30B's data; their 4B drew a random 8,000-row subset). 75 updates, a student kept
+# at 25, 50 and 75. Each
+# update: rounds of rl.prompts_per_round prompts, 16 answers each at temperature 1 (no nucleus), its
+# rule rewards (atom.third_party.golongrl), the groups whose rewards differ kept until rl.groups are
+# in hand (at most rl.max_rounds rounds, the surplus dropped), GRPO advantages, one optimizer step
+# over them: the clipped surrogate (0.2 / 0.28, dual clip 3) against the trainer's own log-probs,
+# weighted by the token-level importance weight to the sampler (zero outside [0.5, 5], a row vetoed
+# below 1e-4), each answer averaged over its own tokens and the answers averaged. Full fine-tuning
+# (AdamW, lr 2e-6 after 5 warmup updates, weight decay 0.1 off the norms, betas .9 / .999, clip 1),
+# the eviction policy at the same rate under the memory-reads hinge at the retrofit's 4x target for a row of
+# 32,768 tokens, a row of L tokens held to 4 (L / 32768)^(1/3) (the reads law: 8x at 262,144). The
+# chunk and carry contract: EXTENDING.md. Rollouts: SGLang with the plugin's memory on
+# its gate-only path (scripts/rl_sglang.py), a prompt's memory read once per decode step for all its
+# answers (the group store). Twins: configs/qwen3_4b_rl_{dense,mw}_160k.yaml.
+model:
+  name: /workspace/retrofit-students/dms-qwen3-4b-sw-law-c163840-w512-s42
+  dtype: float32
+  tokenizer_name: Qwen/Qwen3-4B-Thinking-2507
+dms:
+  alpha_scale: 100.0
+  initial_alpha_offset: 5.0
+  window_size: 512
+  disable_eviction: false
+  tau: 0.1
+  initial_cr: 4.0
+  final_cr: 4.0
+  final_step: 15
+  compression_hinge_enabled: false
+  memory_reads_loss_weight: 1.0
+  memory_reads_hinge: true
+  multi_window_key_gate: true
+  multi_window_enabled: true
+  multi_window_gate_only: true
+  multi_window_rank: 16
+  multi_window_score_scale: 10.0
+  multi_window_initial_alpha_bias: 5.0
+  compile_limit: 1024
+chunked_training:
+  enabled: true
+  arm: mw
+  chunk_size: 4096
+  epsilon: 0.01
+  reads_law_exponent: 0.6666667
+  bucket_size: 1024
+  force_dense: false
+  attention_impl: tiled
+  per_layer_capacity: true
+  noise_impl: hash
+  multi_window_noise_scheme: shared_per_key
+  compile_retention: true
+  eval_rule_forward: true
+  clip_per_group: true
+  loss_on_assistant_only: true
+  lora_enabled: false
+  train_embeddings: true
+  scorer_learning_rate: 2.0e-6
+  scorer_warmup_steps: 0
+  trim_padding: true
+  group_by_length: true
+  policy_gradient_clip: [0.2, 0.28]
+  policy_gradient_dual_clip: 3.0
+  policy_gradient_rollout_is: [0.5, 5.0, 1.0e-4]
+  policy_gradient_temperature: 1.0
+  exact_carry_gradient: true
+  carried_scorer_grad: false
+  shared_prompt_groups: 16
+  tree_token_budget: 0
+  layer_checkpoint: true
+data:
+  blend: "RolloutRows:1.0"
+  rollout_rows: null
+  rollout_targets: null
+  train_samples: 2048
+  max_length: 180224
+  one_per_window: true
+  length_neutral_ce: true
+  row_length_ce: true
+  assistant_only_distill: true
+  process_vocab_using_chunk: 4096
+  tokenizer_kwargs:
+    enable_thinking: true
+hf_trainer:
+  output_dir: chunked-extend/outputs/rl-sw-4b-160k
+  run_name: rl-sw-4b-160k
+  resume_from_checkpoint: auto
+  max_steps: 1
+  per_device_train_batch_size: 16
+  gradient_accumulation_steps: 32
+  learning_rate: 2.0e-6
+  weight_decay: 0.1
+  warmup_steps: 5
+  lr_scheduler_type: constant_with_warmup
+  save_strategy: steps
+  save_steps: 1
+  save_total_limit: 2
+  logging_strategy: steps
+  logging_steps: 1
+  gradient_checkpointing: false
+  tf32: false
+  bf16: true
+  adam_beta1: 0.9
+  adam_beta2: 0.999
+  adam_epsilon: 1.0e-8
+  max_grad_norm: 1.0
+  seed: 42
+  data_seed: 42
+  report_to: []
+  remove_unused_columns: false
+  fsdp: full_shard
+  fsdp_config:
+    version: 1
+    use_orig_params: true
+    sync_module_states: true
+    activation_checkpointing: false  # chunked_training.layer_checkpoint: inside each decoder layer
+    transformer_layer_cls_to_wrap:
+      - Qwen3DecoderLayerAtom
+rl:
+  iterations: 75
+  keep_every: 25
+  groups: 128
+  samples_per_prompt: 16
+  prompts_per_round: 128
+  max_rounds: 32
+  min_groups: 128
+  informative_only: true
+  max_tokens: 16384
+  max_model_len: 180224
+  max_input_tokens: 163840
+  top_p: 1.0
+  global_batch: 2048
+  rope_factor: null
+  base_model: Qwen/Qwen3-4B-Thinking-2507
+  pool: /workspace/chunked-extend/rl/pool-golongrl/pool.jsonl
+  pool_subset: 22965
+  reward: golongrl
+  advantage: grpo
+  sampler: sglang
+  sglang_prompts_in_flight: 8
+  sglang_mem_fraction: 0.85
+  sglang_mem_fraction_colocated: 0.75  # beside the trainer: the compressed memory needs far less
+  sampler_prefill_chunk: 8192
+  sglang_read_once: true
+  sglang_read_once_colocated: true
+  chat_template_kwargs: {}
+  diagnostic_every: 0
+  seed: 42

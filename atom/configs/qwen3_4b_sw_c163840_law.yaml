@@ -1,0 +1,108 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 Imperial College London. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Qwen3-4B-Thinking-2507 one-shot retrofit continued at the extend stage's lengths: the start of
+# the one-shot arm of the 160K extend stage (configs/qwen3_4b_rl_sw_160k.yaml), which it enters
+# already at that stage's target. The 4x student of the 32k retrofit
+# (configs/qwen3_4b_sw_c32768_cr4.yaml) trains on, as there the base frozen and the
+# eviction policy alone trained by KL to the same model run dense, through the chunked trainer
+# (chunked_training.retrofit), on the base model's own answers to GoLongRL pool prompts of up to
+# 160K tokens (configs/qwen3_4b_retrofit_rows_160k.yaml), the KL on the answer's tokens. The
+# target moves from 4x at every length to the extend stage's reads law, a row of L tokens held
+# to 4 (L / 32768)^(1/3) (6.8x at 163,840), the exponent annealed over 448 steps and then held;
+# the 32k retrofit's optimizer and its schedule scaled to 512 steps of 8 rows (its 544 steps for
+# the 3x from 1x to 4x, in proportion to the 2.8x the longest rows move; warmup 94, decay 64). The chunk and carry contract
+# is the extend stage's (EXTENDING.md). The one-shot policy runs as the
+# extend stage runs it (dms.multi_window_gate_only).
+# Twin of configs/qwen3_4b_mw_c163840_law_gate.yaml.
+model:
+  name: /workspace/retrofit-students/dms-qwen3-4b-sw-cr4-c32768-w512-s42
+  dtype: float32
+  tokenizer_name: Qwen/Qwen3-4B-Thinking-2507
+dms:
+  alpha_scale: 100.0
+  initial_alpha_offset: 5.0
+  window_size: 512
+  disable_eviction: false
+  tau: 0.1
+  initial_cr: 4.0
+  final_cr: 4.0
+  final_step: 448
+  compression_hinge_enabled: false
+  memory_reads_loss_weight: 1.0
+  memory_reads_hinge: true
+  multi_window_key_gate: true
+  multi_window_enabled: true
+  multi_window_gate_only: true
+  multi_window_rank: 16
+  multi_window_score_scale: 10.0
+  multi_window_initial_alpha_bias: 5.0
+  compile_limit: 1024
+chunked_training:
+  enabled: true
+  arm: mw
+  retrofit: true
+  chunk_size: 4096
+  epsilon: 0.01
+  reads_law_exponent: 0.6666667
+  reads_law_ramp_steps: 448
+  bucket_size: 1024
+  force_dense: false
+  attention_impl: tiled
+  per_layer_capacity: true
+  noise_impl: hash
+  multi_window_noise_scheme: shared_per_key
+  compile_retention: true
+  eval_rule_forward: true
+  clip_per_group: true
+  loss_on_assistant_only: true
+  lora_enabled: false
+  trim_padding: true
+  group_by_length: true
+  exact_carry_gradient: true
+  carried_scorer_grad: false
+data:
+  blend: "RolloutRows:1.0"
+  rollout_rows: /workspace/chunked-extend/retrofit-rows/golongrl-4b-160k.jsonl
+  train_samples: 4096
+  max_length: 180224
+  one_per_window: true
+  assistant_only_distill: true
+  process_vocab_using_chunk: 4096
+  tokenizer_kwargs:
+    enable_thinking: true
+hf_trainer:
+  output_dir: retrofit/outputs/sw-4b-law-c163840
+  run_name: sw-4b-law-c163840-w512-s42
+  resume_from_checkpoint: auto
+  max_steps: 512
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 4
+  learning_rate: 3.0e-05
+  weight_decay: 0.0
+  warmup_steps: 94
+  lr_scheduler_type: warmup_stable_decay
+  lr_scheduler_kwargs:
+    num_decay_steps: 64
+    min_lr_ratio: 0.1
+  save_strategy: steps
+  save_steps: 50
+  save_total_limit: 2
+  logging_strategy: steps
+  logging_steps: 1
+  gradient_checkpointing: false
+  tf32: false
+  bf16: true
+  adam_beta1: 0.9
+  adam_beta2: 0.95
+  max_grad_norm: 1.0
+  seed: 42
+  report_to: []
+  remove_unused_columns: false
+  fsdp: full_shard
+  fsdp_config:
+    version: 1
+    use_orig_params: true
+    sync_module_states: true
+    activation_checkpointing: true
+    transformer_layer_cls_to_wrap:
+      - Qwen3DecoderLayerAtom

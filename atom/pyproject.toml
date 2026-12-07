@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=40.8.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "atom-llm"
+version = "0.1.0"
+requires-python = ">=3.10,<3.14"
+description = "KV memory compression for Transformer LLMs in training and inference: refreshable memory and its baselines"
+dependencies = [
+    # the in-tree qwen3 adapter and eviction caches are ported to this release
+    # (mask kwargs, tied-keys dict,
+    # get_mask_sizes int form) and the full suite passes under this pin
+    "transformers==5.10.1",
+    "datasets==4.4.2",
+    # transformers 5.x passes fsdp_version to the accelerate FSDP plugin
+    # unconditionally; 1.4.0 predates that field and crashes at trainer init
+    "accelerate==1.12.0",
+    # PEFT >=0.19.1 is required by the Transformers 5 integration (the
+    # chunked trainer's LoRA path)
+    "peft==0.20.0",
+    "wandb",
+    "huggingface_hub",
+    "sympy",
+]
+
+[project.urls]
+Repository = "https://github.com/atom-llm/atom"
+
+[project.optional-dependencies]
+# GoLongRL's rule rewards (atom.third_party.golongrl)
+golongrl = ["jieba==0.42.1", "rouge==1.0.1", "pytrec_eval==0.5", "math-verify==0.9.0"]
+# the test runner; xdist parallelises it (pytest -n 4)
+test = ["pytest", "pytest-xdist"]
+
+[tool.setuptools.packages.find]
+include = ["atom*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/"]
+pythonpath = ["."]
+# the default run leaves out the slow tier: pytest -m slow
+addopts = "-m 'not slow'"
+markers = [
+    "slow: runs a training step, an RL iteration, or a script's main() end to end",
+    "gpu: needs CUDA (skipped without it)",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore:flex_attention called without torch.compile:UserWarning",
+]

@@ -1,0 +1,43 @@
+AToM: adaptive tokenization and memory
+Copyright (c) 2026 Imperial College London
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This tree builds on, or contains code and text ported from, the projects below. Each keeps its own
+copyright; files that derive from one say so in their header or docstring.
+
+1. Dynamic Memory Sparsification (NVIDIA/Model-Optimizer, experimental/dms)
+   Apache License 2.0. Copyright (c) 2024 NVIDIA CORPORATION & AFFILIATES.
+   The library started from this codebase (Lancucki et al., "Inference-Time Hyper-Scaling with KV Cache
+   Compression", arXiv:2506.05345). The files that derive from it keep its copyright header:
+     atom/atom/__init__.py, attention.py, attention_prefill.py, cache.py, cache_paged.py, core.py, logging.py
+     atom/atom/training/__init__.py, data.py, engine.py
+     atom/models/__init__.py, atom/models/qwen3/__init__.py, configuration_qwen3_atom.py, extract.py,
+       modeling_qwen3_atom.py, train.py
+     atom/scripts/train.sh
+     atom/tests/conftest.py, helpers.py, utils.py, test_prefill_and_generate.py
+   All of them have been modified.
+
+2. Hugging Face Transformers (huggingface/transformers)
+   Apache License 2.0. Copyright 2024-2025 The Qwen team, Alibaba Group and the HuggingFace Inc. team.
+   atom/models/qwen3/configuration_qwen3_atom.py and modeling_qwen3_atom.py are adapted from the Qwen3
+   configuration and model at commit 47b0e478f324b54f177ea7998a0791870fdd0324.
+
+3. verl (volcengine/verl)
+   Apache License 2.0. Copyright 2024 Bytedance Ltd. and/or its affiliates.
+   atom/atom/third_party/golongrl/rewards.py ports reward functions from GoLongRL's fork of verl
+   (Train/verl/verl/utils/reward_score).
+
+4. GoLongRL (xiaoxuanNLP/GoLongRL; arXiv:2605.19577)
+   No licence file was published with the repository when the code was ported.
+   atom/atom/third_party/golongrl/rewards.py (the rule rewards of its verl fork, item 3) and
+   atom/atom/eval/golong.py and golong_judge.py (prompts, input cuts, answer extraction, scorers and judge
+   prompts of its evaluation, Eval/QwenLong-Benchmarks/evalscope, a fork of modelscope/evalscope, which is
+   under the Apache License 2.0).
+
+5. MemAgent (BytedTsinghua-SIA/MemAgent; arXiv:2507.02259)
+   Apache License 2.0. Copyright 2023-2024 Bytedance Ltd. and/or its affiliates.
+   atom/scripts/memagent_decode_probe.py carries the prompt templates and the turn loop of its
+   recurrent/impls/memory.py, modified.
+
+Data. No dataset is included: each is downloaded at run time under its own licence.

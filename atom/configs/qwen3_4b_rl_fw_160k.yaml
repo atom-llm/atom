@@ -1,0 +1,142 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 Imperial College London. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# The fixed-policy model of the training-free inference baselines on Qwen3-4B-Thinking-2507 (SWA and
+# SnapKV on the SGLang plugin, atom.eval.golong_sglang): the block of configs/qwen3_4b_rl_sw_160k.yaml
+# with a memory that is not learned. The one-shot path (dms.multi_window_gate_only) with a gate that
+# closes every key (its projection zeroed under a negative dms.initial_alpha_offset): a key is read by
+# the dms.window_size queries from its own on and by none after. This config is never trained; it is
+# the recipe the model is written from:
+#   python -m models.qwen3.extract --config configs/qwen3_4b_rl_fw_160k.yaml \
+#     --start Qwen/Qwen3-4B-Thinking-2507 --output <model.name>
+model:
+  name: /workspace/retrofit-students/qwen3-4b-fw-w3072
+  dtype: float32
+  tokenizer_name: Qwen/Qwen3-4B-Thinking-2507
+dms:
+  alpha_scale: 100.0
+  initial_alpha_offset: -1000.0
+  window_size: 3072
+  disable_eviction: false
+  tau: 0.1
+  initial_cr: 4.0
+  final_cr: 4.0
+  final_step: 15
+  compression_hinge_enabled: false
+  memory_reads_loss_weight: 1.0
+  memory_reads_hinge: true
+  multi_window_key_gate: true
+  multi_window_enabled: true
+  multi_window_gate_only: true
+  multi_window_rank: 16
+  multi_window_score_scale: 10.0
+  multi_window_initial_alpha_bias: 5.0
+  compile_limit: 1024
+chunked_training:
+  enabled: true
+  arm: mw
+  chunk_size: 3072
+  epsilon: 0.01
+  reads_law_exponent: 0.6666667
+  bucket_size: 1024
+  force_dense: false
+  attention_impl: tiled
+  per_layer_capacity: true
+  noise_impl: hash
+  multi_window_noise_scheme: shared_per_key
+  compile_retention: true
+  eval_rule_forward: true
+  clip_per_group: true
+  loss_on_assistant_only: true
+  lora_enabled: false
+  train_embeddings: true
+  scorer_learning_rate: 2.0e-6
+  scorer_warmup_steps: 0
+  trim_padding: true
+  group_by_length: true
+  policy_gradient_clip: [0.2, 0.28]
+  policy_gradient_dual_clip: 3.0
+  policy_gradient_rollout_is: [0.5, 5.0, 1.0e-4]
+  policy_gradient_temperature: 1.0
+  exact_carry_gradient: true
+  carried_scorer_grad: false
+  shared_prompt_groups: 16
+  tree_token_budget: 0
+  layer_checkpoint: true
+data:
+  blend: "RolloutRows:1.0"
+  rollout_rows: null
+  rollout_targets: null
+  train_samples: 2048
+  max_length: 181248
+  one_per_window: true
+  length_neutral_ce: true
+  row_length_ce: true
+  assistant_only_distill: true
+  process_vocab_using_chunk: 4096
+  tokenizer_kwargs:
+    enable_thinking: true
+hf_trainer:
+  output_dir: chunked-extend/outputs/rl-fw-4b-160k
+  run_name: rl-fw-4b-160k
+  resume_from_checkpoint: auto
+  max_steps: 1
+  per_device_train_batch_size: 16
+  gradient_accumulation_steps: 32
+  learning_rate: 2.0e-6
+  weight_decay: 0.1
+  warmup_steps: 5
+  lr_scheduler_type: constant_with_warmup
+  save_strategy: steps
+  save_steps: 1
+  save_total_limit: 2
+  logging_strategy: steps
+  logging_steps: 1
+  gradient_checkpointing: false
+  tf32: false
+  bf16: true
+  adam_beta1: 0.9
+  adam_beta2: 0.999
+  adam_epsilon: 1.0e-8
+  max_grad_norm: 1.0
+  seed: 42
+  data_seed: 42
+  report_to: []
+  remove_unused_columns: false
+  fsdp: full_shard
+  fsdp_config:
+    version: 1
+    use_orig_params: true
+    sync_module_states: true
+    activation_checkpointing: false  # chunked_training.layer_checkpoint: inside each decoder layer
+    transformer_layer_cls_to_wrap:
+      - Qwen3DecoderLayerAtom
+rl:
+  iterations: 75
+  keep_every: 25
+  groups: 128
+  samples_per_prompt: 16
+  prompts_per_round: 128
+  max_rounds: 32
+  min_groups: 128
+  informative_only: true
+  max_tokens: 16384
+  max_model_len: 180224
+  max_input_tokens: 163840
+  top_p: 1.0
+  global_batch: 2048
+  rope_factor: null
+  base_model: Qwen/Qwen3-4B-Thinking-2507
+  pool: /workspace/chunked-extend/rl/pool-golongrl/pool.jsonl
+  pool_subset: 22965
+  reward: golongrl
+  advantage: grpo
+  sampler: sglang
+  sglang_prompts_in_flight: 8
+  sglang_mem_fraction: 0.85
+  sglang_mem_fraction_colocated: 0.75  # beside the trainer: the compressed memory needs far less
+  sampler_prefill_chunk: 9216
+  sglang_read_once: true
+  sglang_read_once_colocated: true
+  chat_template_kwargs: {}
+  diagnostic_every: 0
+  seed: 42

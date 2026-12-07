@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints
+.venv/
+venv/
+.env
+
+# editors, OS, coding agents' local state
+.DS_Store
+.idea/
+.vscode/
+.claude/
+.codex/
+CLAUDE.local.md
+
+# run outputs
+*.log
+atom/uv.lock
+atom/outputs/
+atom/retrofit/
+atom/wandb/
+atom/.wandb/
+atom/atom/training/datasets_cache
