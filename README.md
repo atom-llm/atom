@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="paper.pdf"><b>Paper</b></a> &nbsp;·&nbsp;
+  <a href="https://arxiv.org/abs/2612.10052"><b>Paper</b></a> &nbsp;·&nbsp;
   <a href="https://huggingface.co/atom-llm"><b>Models</b></a> &nbsp;·&nbsp;
   <a href="#results"><b>Results</b></a> &nbsp;·&nbsp;
   <a href="#reproducing-the-three-stages"><b>Reproduce</b></a>
@@ -325,7 +325,9 @@ Apache-2.0 (see `LICENSE`), copyright Imperial College London. `NOTICE` lists th
 @article{adilazuarda2026training,
   title={Training at Long Context via an Adaptive-Size Refreshable Memory},
   author={Farid Adilazuarda and Piotr Nawrot and Edoardo M. Ponti},
-  year={2026}
+  journal={arXiv preprint arXiv:2612.10052},
+  year={2026},
+  url={https://arxiv.org/abs/2612.10052}
 }
 ```
 
