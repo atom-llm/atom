@@ -299,6 +299,18 @@ def test_the_mw_exact_gradient_refuses_the_scorer_accumulators_and_dropout():
         ChunkedTrainingConfig(chunk_size=4, arm="mw", exact_carry_gradient=True, lora_dropout=0.1)
 
 
+def test_the_exact_carry_keeps_72_compiled_graphs_and_fails_past_them():
+    """Past its limit dynamo runs eagerly the calls whose guards match no graph it kept, so the sweep and the
+    reverse pass could round apart: the exact carry's model keeps 72 graphs of each compiled function, and a
+    call that would compile past them fails."""
+    torch._dynamo.config.fail_on_recompile_limit_hit = False
+    _parts(4, 0.0, False, "tiled", EVERY_ROW)
+    assert not torch._dynamo.config.fail_on_recompile_limit_hit
+    _parts(4, 0.0, True, "tiled", EVERY_ROW)
+    assert torch._dynamo.config.recompile_limit >= 72 and torch._dynamo.config.accumulated_recompile_limit >= 72
+    assert torch._dynamo.config.fail_on_recompile_limit_hit
+
+
 @pytest.mark.parametrize("one_shot", [False, True])
 def test_the_record_store_reads_back_every_record_bit_for_bit(monkeypatch, one_shot):
     """ExactCarryRecords holds a record's per-slot values once (the valid

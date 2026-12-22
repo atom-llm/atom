@@ -17,9 +17,24 @@
 
 import warnings
 
+import pytest
+
 # Runs at collection time, before imports in test files
 warnings.filterwarnings(
     "ignore",
     message="The 'experimental' package contains unstable APIs",
     category=FutureWarning,
 )
+
+
+@pytest.fixture(autouse=True)
+def _dynamo_limits_restored():
+    """The exact carry gradient's model sets dynamo's recompile limits for its process
+    (atom.core.fail_past_the_recompile_limit): each test leaves them as it found them."""
+    import torch._dynamo.config as dynamo
+
+    names = ("recompile_limit", "accumulated_recompile_limit", "fail_on_recompile_limit_hit")
+    saved = {name: getattr(dynamo, name) for name in names}
+    yield
+    for name, value in saved.items():
+        setattr(dynamo, name, value)

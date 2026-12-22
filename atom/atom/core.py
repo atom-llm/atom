@@ -352,6 +352,19 @@ def compile_projections_per_shape() -> None:
     _PROJECTIONS_PER_SHAPE = True
 
 
+def fail_past_the_recompile_limit(compile_limit: int = 72) -> None:
+    """From here on this process keeps at least ``compile_limit`` graphs of each
+    compiled function (setup_compile_limit_for_dms), and a call that would
+    compile past them fails instead of running the function eagerly. Past the
+    limit dynamo runs eagerly every call whose guards (the grad mode, an
+    input's requires_grad, a shape) match none of the graphs kept, while the
+    calls that match one keep running it: two passes whose guards differ (the
+    exact carry gradient's sweep and its reverse pass) would run a function one
+    compiled and the other eagerly, which round apart."""
+    setup_compile_limit_for_dms(compile_limit)
+    torch._dynamo.config.fail_on_recompile_limit_hit = True
+
+
 def _projection(fn: Callable) -> Callable:
     """_compile_unless_disabled for the layer's projections; after
     compile_projections_per_shape, compiled without dynamic shapes (a graph per

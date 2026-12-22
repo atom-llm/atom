@@ -40,7 +40,12 @@ from transformers import (
     TrainingArguments,
 )
 
-from atom.core import AtomTrainingStateAux, compile_projections_per_shape, drop_removed_config_keys
+from atom.core import (
+    AtomTrainingStateAux,
+    compile_projections_per_shape,
+    drop_removed_config_keys,
+    fail_past_the_recompile_limit,
+)
 from atom.chunked_training import (
     CarriedLayerState,
     ChunkedModelInput,
@@ -3484,8 +3489,10 @@ class ChunkedExtendModel(torch.nn.Module):
         self.chunked_training_config = chunked_training_config
         self.forward_fn_kwargs_student = dict(forward_fn_kwargs_student or {})
         if chunked_training_config.exact_carry_gradient:
-            # the reverse pass reproduces the sweep bit for bit: a chunk's shapes always run the same graph
+            # the reverse pass reproduces the sweep bit for bit: a chunk's shapes always run the same graph,
+            # and no compiled function runs eagerly in one pass and compiled in the other
             compile_projections_per_shape()
+            fail_past_the_recompile_limit()
 
         config = student_model.config
         arm = chunked_training_config.effective_arm
